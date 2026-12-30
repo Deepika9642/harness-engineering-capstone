@@ -16,11 +16,11 @@
  
 **1. Loop control**
  
-The trace in `system1/trace.jsonl` shows the sequence `tool_use → tool_use → tool_use → end_turn`. In `claims_intake/loop.py`, the loop checks `response.stop_reason`. It executes requested tools and continues when the reason is `tool_use`, and returns the final result when it is `end_turn`. Unexpected stop reasons raise `UnexpectedStopReason`.
+The `run()` function in `claims_intake/loop.py` controls termination using `response.stop_reason`. It executes tools and continues when the reason is `tool_use`, returns the final state on `end_turn`, and raises `UnexpectedStopReason` for any unexpected value. The `Budget` provides a safety limit without silently truncating the loop.
  
 **2. Anti-pattern**
  
-The file `tests/test_antipatterns.py` checks that the loop uses `stop_reason` for termination and handles unexpected values. Without these checks, the agent could stop before completing tool calls or continue incorrectly. This could produce incomplete claim results. Evidence: System 1 test run, 30 passed.
+The `tests/test_antipatterns.py` file checks that the loop does not use an integer-literal iteration cap as its primary stopping mechanism. A fixed iteration limit could stop the agent before it completes required tool calls and produces its final response. Instead, `run()` uses `response.stop_reason` for loop control and a configurable `Budget` as a safety mechanism. Evidence: System 1 test run, 30 passed.
  
 **3. Tool design**
  
@@ -105,3 +105,8 @@ One environment issue was locating hidden Claude Code configuration files and us
 **20. What I would change**
  
 I would add centralized observability for tool errors, retries, token usage, and recovery decisions across all four systems. System 2 showed that removing a critical facts block caused Q6 to fail, while System 4 showed the importance of bounded state and recovery rules. A shared monitoring approach would make these issues easier to detect and investigate before deployment. Evidence: `system2/eval_control.jsonl`, `system2/budget.json`, and `system4/hot_state_size.txt`.
+
+**Fork isolation**
+ 
+In `shift_monitor/fork.py`, `fork_for_hypothesis()` creates a separate directory for each hypothesis and copies the baseline hot state into that directory as `hot_state.json`. Each investigation uses its own copied state and separate scratchpad, leaving the main hot-state file unchanged. After the investigations, `merge_findings()` reads the separate scratchpad files and appends their findings to the main scratchpad. This prevents one hypothesis from contaminating another or modifying the shared baseline. Evidence: `shift_monitor/fork.py`.
+ 
